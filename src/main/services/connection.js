@@ -68,16 +68,24 @@ class FtpConnection {
     await this.client.send('SITE CHMOD ' + octal + ' "' + safe.replace(/"/g, '') + '"');
   }
   async rename(from, to, scope) {
-    if (scope) { assertRemoteSibling(scope, from); assertRemoteSibling(scope, to); }
-    else { assertSafeRemotePath(from); assertSafeRemotePath(to); }
+    if (scope) {
+      assertRemoteSibling(scope, from);
+      assertRemoteSibling(scope, to);
+    } else {
+      const safeFrom = this.safePath(from);
+      const safeTo = this.safePath(to);
+      if (safeFrom === '/' || safeTo === '/') throw new Error('Refusing to rename the FTP account root.');
+    }
     await this.client.rename(from, to);
   }
   async remove(remotePath, scope) {
-    if (scope) assertRemoteWithin(scope, remotePath, { allowAccountRoot: this.allowAccountRoot }); else this.safePath(remotePath);
+    if (scope) assertRemoteWithin(scope, remotePath, { allowAccountRoot: this.allowAccountRoot });
+    else if (this.safePath(remotePath) === '/') throw new Error('Refusing to delete the FTP account root.');
     await this.client.remove(remotePath);
   }
   async removeDir(remotePath, scope) {
-    if (scope) assertRemoteSibling(scope, remotePath); else this.safePath(remotePath);
+    if (scope) assertRemoteSibling(scope, remotePath);
+    else if (this.safePath(remotePath) === '/') throw new Error('Refusing to remove the FTP account root.');
     await this.client.removeDir(remotePath);
   }
   async close() { this.client.close(); }
