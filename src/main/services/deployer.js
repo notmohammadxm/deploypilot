@@ -23,7 +23,10 @@ function validate(profile) {
   const protocol = profile.connection?.protocol || 'ftp';
   const allowAccountRoot = protocol !== 'sftp' && profile.connection?.ftpAccountRoot === true;
   for (const target of profile.targets.filter((item) => item.enabled)) {
-    assertSafeDeploymentTarget(target.remotePath, { allowAccountRoot, strategy: profile.options?.strategy || 'staging' });
+    const remotePath = assertSafeDeploymentTarget(target.remotePath, { allowAccountRoot, strategy: profile.options?.strategy || 'staging' });
+    if (remotePath === '/' && profile.options?.backup === false) {
+      throw new Error('FTP account-root deployment requires Backup before deploy to remain enabled.');
+    }
   }
 }
 
@@ -35,6 +38,8 @@ function historyPayload(result) {
       targetName: entry.targetName,
       remotePath: entry.remotePath,
       backup: entry.backup || null,
+      status: entry.status || 'unknown',
+      backupError: entry.backupError || null,
       uploaded: entry.plan?.uploads?.length || 0,
       deleted: entry.plan?.deletions?.length || 0,
       skipped: entry.plan?.skipped?.length || 0
@@ -86,15 +91,17 @@ export async function runDeployment(profileId, options = {}) {
         throw new Error('Target local mapping must remain inside the project folder.');
       }
       const targetScan = target.localSubfolder ? await scanLocalProject(localRoot, profile.rules) : scan;
-      const entry = { targetId: target.id, targetName: target.name, remotePath: target.remotePath, backup: null, plan: null };
+      const entry = { targetId: target.id, targetName: target.name, remotePath: target.remotePath, backup: null, plan: null, status: 'running' };
+      result.targets.push(entry);
       if (profile.options?.backup && dryRun) {
         emit(progress, 'backup', 'running', { target: target.name });
         let files = [];
         try {
-          const remote = await remoteFiles(connection, target.remotePath);
+          const allowAccountRoot = profile.connection?.protocol !== 'sftp' && profile.connection?.ftpAccountRoot === true;
+          const remote = await remoteFiles(connection, target.remotePath, '', allowAccountRoot);
           files = remote.filter((item) => !item.isDirectory && evaluateBackupPath(item.path, profile.rules).action === 'include').map((item) => item.path);
         } catch (error) {
-          if (!/not found|no such|550|does not exist/i.test(error.message)) throw error;
+          throw new Error('Could not inspect remote files for dry-run backup plan: ' + error.message);
         }
         entry.backupPlan = files;
         emit(progress, 'backup', 'skipped', { target: target.name, wouldBackup: files.length, backupFiles: files, reason: 'Dry run: backup listed, not downloaded' });
@@ -108,10 +115,10 @@ export async function runDeployment(profileId, options = {}) {
           result.backups.push(entry.backup);
           emit(progress, 'backup', 'success', { target: target.name, backup: entry.backup });
         } catch (error) {
+          entry.status = 'backup-failed';
+          entry.backupError = error.message;
           emit(progress, 'backup', 'error', { target: target.name, message: error.message });
-          if (profile.options?.abortOnBackupFailure !== false) {
-            throw new Error('Backup failed for ' + target.name + ': ' + error.message);
-          }
+          throw new Error('Backup failed for ' + target.name + ': ' + error.message);
         }
       } else emit(progress, 'backup', 'skipped', { target: target.name, reason: 'Backups disabled' });
 
@@ -122,11 +129,12 @@ export async function runDeployment(profileId, options = {}) {
       });
       entry.plan = deployed.plan;
       entry.remoteFiles = deployed.remoteFiles;
-      result.targets.push(entry);
+      entry.status = dryRun ? 'planned' : 'deployed';
       emit(progress, dryRun ? 'plan' : 'upload', 'success', {
         target: target.name, uploaded: deployed.plan.uploads.length,
         deleted: deployed.plan.deletions.length, skipped: deployed.plan.skipped.length, dryRun
       });
+      if (dryRun) emit(progress, 'upload', 'skipped', { target: target.name, reason: 'Dry run: remote files were not changed' });
     }
 
     if (!dryRun && profile.hooks?.postDeploy) {
@@ -146,7 +154,12 @@ export async function runDeployment(profileId, options = {}) {
     result.error = error.message;
     result.durationMs = Date.now() - startedAt;
     result.finishedAt = new Date().toISOString();
-    recordHistory(historyPayload(result));
+    try {
+      recordHistory(historyPayload(result));
+      emit(progress, 'history', 'success', { result, failed: true });
+    } catch (historyError) {
+      emit(progress, 'history', 'error', { message: 'Could not record failure history: ' + historyError.message });
+    }
     emit(progress, 'complete', 'error', { message: error.message, result });
     throw error;
   } finally {
