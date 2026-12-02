@@ -137,7 +137,7 @@ test('safe ZIP extraction rejects Windows-invalid characters and reserved device
     'CON', 'CON.txt', 'con.txt', 'NUL.tar.gz', 'COM1.log', 'LPT9.txt',
     'folder/bad:name.txt', 'folder/bad?.txt', 'folder/bad*.txt',
     'folder/bad<name>.txt', 'folder/bad|name.txt', 'folder/trailingdot.',
-    'folder/trailingspace ', 'folder/back\\\\slash.txt'
+    'folder/trailingspace ', 'folder/back\\slash.txt'
   ];
   for (const fileName of invalid) {
     assert.throws(
@@ -150,9 +150,9 @@ test('safe ZIP extraction rejects Windows-invalid characters and reserved device
 
 test('PArchive protected data stays out of Diff deletions while unrelated stale files are deleted', () => {
   const rules = {
-    uploadExclude: '/BackupPArchiveData/\\n/json_PArchive_Data/\\n/remote_videos/\\n/trash_files/\\n/uploads/',
-    backupExclude: '/.well-known/\\n/hamkarico_server/\\n/remote_videos/\\n/test/\\n/trash_files/\\n/uploads/',
-    protect: '/BackupPArchiveData/\\n/json_PArchive_Data/\\n/remote_videos/\\n/trash_files/\\n/uploads/'
+    uploadExclude: '/BackupPArchiveData/\n/json_PArchive_Data/\n/remote_videos/\n/trash_files/\n/uploads/',
+    backupExclude: '/.well-known/\n/hamkarico_server/\n/remote_videos/\n/test/\n/trash_files/\n/uploads/',
+    protect: '/BackupPArchiveData/\n/json_PArchive_Data/\n/remote_videos/\n/trash_files/\n/uploads/'
   };
   assert.equal(evaluateUploadPath('json_PArchive_Data/users.json', rules).action, 'skip');
   assert.equal(evaluateBackupPath('uploads/photo.jpg', rules).action, 'skip');
