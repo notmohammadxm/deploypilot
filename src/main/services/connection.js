@@ -23,10 +23,14 @@ class FtpConnection {
     this.client = new Client(Number(profile.connection.timeout) || 30000);
     this.client.ftp.verbose = false;
     this.secrets = secrets;
+    this.allowAccountRoot = Boolean(profile.connection?.ftpAccountRoot);
+  }
+  safePath(remotePath) {
+    return assertSafeRemotePath(remotePath, { allowAccountRoot: this.allowAccountRoot });
   }
   async connect() { await this.client.access(ftpOptions(this.profile, this.secrets)); }
   async list(remotePath) {
-    const safe = assertSafeRemotePath(remotePath);
+    const safe = this.safePath(remotePath);
     const rows = await this.client.list(safe);
     return rows.filter((row) => row.name !== '.' && row.name !== '..').map((row) => ({
       name: row.name, isDirectory: row.isDirectory, isFile: row.isFile,
@@ -34,7 +38,8 @@ class FtpConnection {
     }));
   }
   async stat(remotePath) {
-    const safe = assertSafeRemotePath(remotePath);
+    const safe = this.safePath(remotePath);
+    if (safe === '/') return { size: 0, isDirectory: true, modifiedAt: null };
     try {
       const directory = path.posix.dirname(safe);
       const name = path.posix.basename(safe);
@@ -43,18 +48,22 @@ class FtpConnection {
       return entry ? { size: Number(entry.size) || 0, isDirectory: entry.isDirectory, modifiedAt: entry.modifiedAt || null } : null;
     } catch { return null; }
   }
-  async mkdir(remotePath) { await this.client.ensureDir(assertSafeRemotePath(remotePath)); }
+  async mkdir(remotePath) {
+    const safe = this.safePath(remotePath);
+    if (safe !== '/') await this.client.ensureDir(safe);
+  }
   async upload(localPath, remotePath) {
-    const safe = assertSafeRemotePath(remotePath);
-    await this.client.ensureDir(path.posix.dirname(safe));
+    const safe = this.safePath(remotePath);
+    const parent = path.posix.dirname(safe);
+    if (parent !== '/') await this.client.ensureDir(parent);
     await this.client.uploadFrom(localPath, safe);
   }
   async download(remotePath, localPath) {
     await fs.mkdir(path.dirname(localPath), { recursive: true });
-    await this.client.downloadTo(localPath, assertSafeRemotePath(remotePath));
+    await this.client.downloadTo(localPath, this.safePath(remotePath));
   }
   async chmod(remotePath, mode) {
-    const safe = assertSafeRemotePath(remotePath);
+    const safe = this.safePath(remotePath);
     const octal = Number(mode).toString(8);
     await this.client.send('SITE CHMOD ' + octal + ' "' + safe.replace(/"/g, '') + '"');
   }
@@ -64,11 +73,11 @@ class FtpConnection {
     await this.client.rename(from, to);
   }
   async remove(remotePath, scope) {
-    if (scope) assertRemoteWithin(scope, remotePath); else assertSafeRemotePath(remotePath);
+    if (scope) assertRemoteWithin(scope, remotePath, { allowAccountRoot: this.allowAccountRoot }); else this.safePath(remotePath);
     await this.client.remove(remotePath);
   }
   async removeDir(remotePath, scope) {
-    if (scope) assertRemoteSibling(scope, remotePath); else assertSafeRemotePath(remotePath);
+    if (scope) assertRemoteSibling(scope, remotePath); else this.safePath(remotePath);
     await this.client.removeDir(remotePath);
   }
   async close() { this.client.close(); }
