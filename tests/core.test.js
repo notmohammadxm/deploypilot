@@ -164,8 +164,8 @@ test('PArchive backup, upload-exclude, and server-protect rules preserve live da
     backupExclude: '/.well-known/\n/hamkarico_server/\n/remote_videos/\n/test/\n/trash_files/\n/uploads/',
     protect: '/BackupPArchiveData/\n/json_PArchive_Data/\n/remote_videos/\n/trash_files/\n/uploads/'
   };
-  assert.equal(evaluateUploadPath('BackupPArchiveData/snapshot.zip', rules).action, 'skip');
-  assert.equal(evaluateUploadPath('json_PArchive_Data/users.json', rules).action, 'skip');
+  assert.equal(evaluateUploadPath('BackupPArchiveData/snapshot.zip', rules).action, 'protected');
+  assert.equal(evaluateUploadPath('json_PArchive_Data/users.json', rules).action, 'protected');
   assert.equal(evaluateBackupPath('json_PArchive_Data/users.json', rules).action, 'include');
   assert.equal(evaluateBackupPath('BackupPArchiveData/snapshot.zip', rules).action, 'include');
   assert.equal(evaluateBackupPath('uploads/photo.jpg', rules).action, 'skip');
