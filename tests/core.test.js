@@ -116,3 +116,70 @@ test('safe ZIP extraction rejects traversal, absolute paths, unsafe Windows name
     externalFileAttributes: (0o120777 << 16) >>> 0
   }), /symbolic links/i);
 });
+
+
+test('safe ZIP extraction accepts PArchive folders and ordinary Windows-safe file names', () => {
+  const root = path.resolve('deploypilot-extract-root');
+  const valid = [
+    'BackupPArchiveData/1405-07-26_2/users.json',
+    'json_PArchive_Data/performance_monthly_infra.json',
+    'README.md',
+    'file123.php',
+    'index.php',
+    'assets/v1.1.1.js',
+    'My Project/file name.txt',
+    'آرشیو/اطلاعات.json'
+  ];
+  for (const fileName of valid) {
+    assert.doesNotThrow(
+      () => resolveZipEntry(root, { fileName, externalFileAttributes: (0o100644 << 16) >>> 0 }),
+      fileName
+    );
+  }
+});
+
+test('safe ZIP extraction rejects invalid Windows characters, reserved device names, and backslashes', () => {
+  const root = path.resolve('deploypilot-extract-root');
+  const invalid = [
+    'CON', 'CON.txt', 'con.txt', 'NUL.tar.gz', 'COM1.log', 'LPT9.txt',
+    'folder/bad:name.txt', 'folder/bad?.txt', 'folder/bad*.txt',
+    'folder/bad<name>.txt', 'folder/bad|name.txt',
+    'folder/trailingdot.', 'folder/trailingspace ',
+    'folder/back' + String.fromCharCode(92) + 'slash.txt'
+  ];
+  for (const fileName of invalid) {
+    assert.throws(
+      () => resolveZipEntry(root, { fileName, externalFileAttributes: (0o100644 << 16) >>> 0 }),
+      undefined,
+      fileName
+    );
+  }
+});
+
+test('PArchive backup, upload-exclude, and server-protect rules preserve live data', () => {
+  const rules = {
+    uploadExclude: '/BackupPArchiveData/\n/json_PArchive_Data/\n/remote_videos/\n/trash_files/\n/uploads/',
+    backupExclude: '/.well-known/\n/hamkarico_server/\n/remote_videos/\n/test/\n/trash_files/\n/uploads/',
+    protect: '/BackupPArchiveData/\n/json_PArchive_Data/\n/remote_videos/\n/trash_files/\n/uploads/'
+  };
+  assert.equal(evaluateUploadPath('BackupPArchiveData/snapshot.zip', rules).action, 'skip');
+  assert.equal(evaluateUploadPath('json_PArchive_Data/users.json', rules).action, 'skip');
+  assert.equal(evaluateBackupPath('json_PArchive_Data/users.json', rules).action, 'include');
+  assert.equal(evaluateBackupPath('BackupPArchiveData/snapshot.zip', rules).action, 'include');
+  assert.equal(evaluateBackupPath('uploads/photo.jpg', rules).action, 'skip');
+  assert.equal(evaluateBackupPath('.well-known/acme-challenge/token', rules).action, 'skip');
+
+  const local = [{ path: 'index.php', size: 15, mtimeMs: 2000 }];
+  const remote = [
+    { path: 'index.php', size: 10, modifiedAt: new Date(1000) },
+    { path: 'json_PArchive_Data/users.json', size: 100, modifiedAt: new Date(1000) },
+    { path: 'BackupPArchiveData/snapshot.zip', size: 200, modifiedAt: new Date(1000) },
+    { path: 'uploads/photo.jpg', size: 50, modifiedAt: new Date(1000) },
+    { path: 'old.php', size: 5, modifiedAt: new Date(1000) }
+  ];
+  const plan = createDeploymentPlan(local, remote, rules, { strategy: 'diff', deleteRemoved: true });
+  assert.deepEqual(plan.deletions.map((file) => file.path), ['old.php']);
+  assert.ok(plan.skipped.some((file) => file.path === 'json_PArchive_Data/users.json'));
+  assert.ok(plan.skipped.some((file) => file.path === 'BackupPArchiveData/snapshot.zip'));
+  assert.ok(plan.skipped.some((file) => file.path === 'uploads/photo.jpg'));
+});
