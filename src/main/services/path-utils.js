@@ -12,7 +12,7 @@ export function normalizeRemotePath(input) {
   const parts = raw.split('/').filter(Boolean);
   if (parts.some((part) => part === '.' || part === '..')) throw new Error('Remote paths cannot contain dot segments.');
   const normalized = path.posix.normalize(raw.startsWith('/') ? raw : '/' + raw);
-  return normalized.length > 1 ? normalized.replace(/\\/+$/, '') : normalized;
+  return normalized.length > 1 ? normalized.replace(/\/+$/, '') : normalized;
 }
 
 export function assertSafeRemotePath(input, { allowAccountRoot = false } = {}) {
@@ -65,7 +65,7 @@ export function assertRemoteSibling(parent, candidate) {
 
 export function remoteJoin(root, relative, options = {}) {
   const safeRoot = assertSafeRemotePath(root, options);
-  const rel = String(relative || '').replace(/\\/g, '/').replace(/^\\/+/, '');
+  const rel = String(relative || '').replace(/\\/g, '/').replace(/^\/+/, '');
   if (!rel || rel.split('/').some((part) => part === '..' || part === '.')) {
     throw new Error('Unsafe relative path.');
   }
