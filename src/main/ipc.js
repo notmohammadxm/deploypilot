@@ -110,7 +110,7 @@ export function registerIpc() {
         isDirectory: Boolean(entry.isDirectory),
         size: Number(entry.size) || 0,
         modifiedAt: entry.modifiedAt || null,
-        path: remoteJoin(safe, entry.name)
+        path: remoteJoin(safe, entry.name, { allowAccountRoot })
       }));
     } finally {
       await connection.close();
