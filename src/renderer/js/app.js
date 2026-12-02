@@ -386,7 +386,7 @@ async function browseRemote(targetId) {
       const rows = await api.connection.listRemote(profile.id, remotePath);
       current = remotePath;
       $('#remote-current').value = current;
-      $('#remote-entries').innerHTML = '(current === '/' ? '' : '<div class="remote-entry"><span>' + iconSvg('folder', 15) + ' ..</span><button class="btn small" id="remote-up">Up</button></div>') + rows.filter((row) => row.isDirectory).map((row) => '<div class="remote-entry"><span>' + iconSvg('folder', 15) + ' ' + esc(row.name) + '</span><button class="btn small" data-remote-open="' + esc(row.path) + '">Open</button></div>').join('') + rows.filter((row) => !row.isDirectory).map((row) => '<div class="remote-entry"><span>' + iconSvg('file', 15) + ' ' + esc(row.name) + '</span><span class="muted">' + esc(row.size) + ' bytes</span></div>').join('');
+      $('#remote-entries').innerHTML = (current === '/' ? '' : '<div class="remote-entry"><span>' + iconSvg('folder', 15) + ' ..</span><button class="btn small" id="remote-up">Up</button></div>') + rows.filter((row) => row.isDirectory).map((row) => '<div class="remote-entry"><span>' + iconSvg('folder', 15) + ' ' + esc(row.name) + '</span><button class="btn small" data-remote-open="' + esc(row.path) + '">Open</button></div>').join('') + rows.filter((row) => !row.isDirectory).map((row) => '<div class="remote-entry"><span>' + iconSvg('file', 15) + ' ' + esc(row.name) + '</span><span class="muted">' + esc(row.size) + ' bytes</span></div>').join('');
       $('#remote-up').addEventListener('click', () => {
         const parts = current.split('/').filter(Boolean);
         parts.pop();
