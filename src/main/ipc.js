@@ -87,7 +87,10 @@ export function registerIpc() {
     const connection = await createConnection(profile, secrets);
     try {
       const target = profile.targets.find((row) => row.enabled && row.remotePath);
-      if (target) await connection.list(assertSafeRemotePath(target.remotePath));
+      if (target) {
+        const allowAccountRoot = profile.connection?.protocol !== 'sftp' && profile.connection?.ftpAccountRoot === true;
+        await connection.list(assertSafeRemotePath(target.remotePath, { allowAccountRoot }));
+      }
       log.info('Connection test succeeded for profile:', profile.id);
       return { success: true, message: 'Connection established successfully.' };
     } finally {
@@ -96,8 +99,9 @@ export function registerIpc() {
   });
 
   ipcMain.handle('connection:list-remote', async (_event, profileId, remotePath) => {
-    const safe = assertSafeRemotePath(remotePath);
     const { profile, secrets } = await getProfileWithSecrets(profileId);
+    const allowAccountRoot = profile.connection?.protocol !== 'sftp' && profile.connection?.ftpAccountRoot === true;
+    const safe = assertSafeRemotePath(remotePath, { allowAccountRoot });
     const connection = await createConnection(profile, secrets);
     try {
       const entries = await connection.list(safe);
