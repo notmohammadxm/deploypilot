@@ -390,8 +390,8 @@ async function browseRemote(targetId) {
       $('#remote-up').addEventListener('click', () => {
         const parts = current.split('/').filter(Boolean);
         parts.pop();
-        if (parts.length > 1) load('/' + parts.join('/'));
-        else if (parts.length === 1 && profile.connection?.ftpAccountRoot) load('/');
+        if (parts.length > 0) load('/' + parts.join('/'));
+        else if (profile.connection?.ftpAccountRoot) load('/');
       });
       $$('[data-remote-open]').forEach((button) => button.addEventListener('click', () => load(button.dataset.remoteOpen)));
     } catch (error) { toast(error.message, 'error'); }
