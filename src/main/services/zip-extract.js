@@ -4,8 +4,8 @@ import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import yauzl from 'yauzl';
 
-const WINDOWS_RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?$/i;
-const WINDOWS_INVALID = /[<>:"|?*\\u0000-\\u001f]/;
+const WINDOWS_RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i;
+const WINDOWS_INVALID = /[<>:"|?*\\\u0000-\u001f]/;
 
 export function resolveZipEntry(rootDirectory, entry) {
   const root = path.resolve(rootDirectory);
@@ -23,7 +23,7 @@ export function resolveZipEntry(rootDirectory, entry) {
     throw new Error('ZIP contains an unsafe relative path.');
   }
   if (parts.some((part) => WINDOWS_INVALID.test(part) || /[. ]$/.test(part) || WINDOWS_RESERVED.test(part))) {
-    throw new Error('ZIP contains a path that is not safe on Windows.');
+    throw new Error('ZIP contains a path that is not safe on Windows: ' + JSON.stringify(fileName));
   }
 
   const attributes = Number(entry.externalFileAttributes) >>> 0;
