@@ -132,7 +132,7 @@ export async function deployDirectory({ connection, profile, target, localRoot, 
     });
     if (profile.options?.chmod) {
       const directories = [...new Set(plan.uploads.map((file) => path.posix.dirname(file.path)).filter((dir) => dir !== '.'))].sort((a, b) => a.length - b.length);
-      for (const directory of directories) await applyPermissions(connection, remoteJoin(root, directory), true, true);
+      for (const directory of directories) await applyPermissions(connection, remoteJoin(root, directory, { allowAccountRoot: connection.allowAccountRoot }), true, true);
     }
   };
 
