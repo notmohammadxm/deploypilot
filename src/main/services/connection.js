@@ -39,14 +39,15 @@ class FtpConnection {
   }
   async stat(remotePath) {
     const safe = this.safePath(remotePath);
-    if (safe === '/') return { size: 0, isDirectory: true, modifiedAt: null };
-    try {
-      const directory = path.posix.dirname(safe);
-      const name = path.posix.basename(safe);
-      const entries = await this.client.list(directory);
-      const entry = entries.find((row) => row.name === name);
-      return entry ? { size: Number(entry.size) || 0, isDirectory: entry.isDirectory, modifiedAt: entry.modifiedAt || null } : null;
-    } catch { return null; }
+    if (safe === '/') {
+      await this.client.list('/');
+      return { size: 0, isDirectory: true, modifiedAt: null };
+    }
+    const directory = path.posix.dirname(safe);
+    const name = path.posix.basename(safe);
+    const entries = await this.client.list(directory);
+    const entry = entries.find((row) => row.name === name);
+    return entry ? { size: Number(entry.size) || 0, isDirectory: entry.isDirectory, modifiedAt: entry.modifiedAt || null } : null;
   }
   async mkdir(remotePath) {
     const safe = this.safePath(remotePath);
@@ -119,10 +120,8 @@ class SftpConnection {
   }
   async stat(remotePath) {
     const safe = assertSafeRemotePath(remotePath);
-    try {
-      const row = await this.client.stat(safe);
-      return { size: Number(row.size) || 0, isDirectory: row.isDirectory, modifiedAt: row.modifyTime ? new Date(Number(row.modifyTime) * 1000) : null };
-    } catch { return null; }
+    const row = await this.client.stat(safe);
+    return row ? { size: Number(row.size) || 0, isDirectory: row.isDirectory, modifiedAt: row.modifyTime ? new Date(Number(row.modifyTime) * 1000) : null } : null;
   }
   async mkdir(remotePath) { await this.client.mkdir(assertSafeRemotePath(remotePath), true); }
   async upload(localPath, remotePath) {
