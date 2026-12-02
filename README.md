@@ -38,7 +38,7 @@ Build the assisted Windows NSIS installer:
 npm run dist
 ~~~
 
-The installer is written to dist/DeployPilot-Setup-1.0.0.exe for version 1.0.0. It allows installation-directory selection and creates Desktop and Start Menu shortcuts.
+The installer is written to dist/DeployPilot-Setup-1.1.1.exe for version 1.1.1. It allows installation-directory selection and creates Desktop and Start Menu shortcuts.
 
 ## First deployment tutorial
 
@@ -49,7 +49,7 @@ The installer is written to dist/DeployPilot-Setup-1.0.0.exe for version 1.0.0. 
 5. Configure rules. Add paths such as node_modules/, .git/, and .env to Upload Exclude. Add user-uploaded server paths such as uploads/ to Protect on server.
 6. Press **Test connection**. Use the read-only **Browse** action to inspect the remote folder structure and choose a target path.
 7. Run a **Dry run** to inspect uploads, protected/skipped files, and diff deletions. Dry run does not run shell hooks or change remote files.
-8. Publish. DeployPilot validates the profile, connects, runs the pre-deploy hook, scans local files, creates and verifies each target backup, applies the upload strategy, runs the post-deploy hook, and stores history.
+8. Publish. DeployPilot validates the profile, connects, runs the pre-deploy hook, scans local files, downloads each target, creates a ZIP and verifies every extracted file name and size against the manifest; if backup or verification fails, deployment stops unconditionally. Only then does it apply the upload strategy, runs the post-deploy hook, and stores history.
 9. To roll back, open **Backups** or **History** and select a snapshot. DeployPilot takes a fresh safety backup before restoring it.
 
 ## Rule syntax and precedence
@@ -103,7 +103,7 @@ npm run lint
 npm test
 ~~~
 
-GitHub Actions runs ESLint, unit tests, and a dependency security audit on windows-latest with Node.js 20. After a successful push to main, the Windows workflow builds the NSIS installer and uploads `DeployPilot-Windows-Installer` as a 30-day Actions artifact. Pushing a version tag such as `v1.0.0` builds and publishes the matching `DeployPilot-Setup-<version>.exe` and its SHA-256 checksum to GitHub Releases.
+GitHub Actions runs ESLint, unit tests, and a dependency security audit on windows-latest with Node.js 20. After a successful push to main, the Windows workflow builds the NSIS installer and uploads `DeployPilot-Windows-Installer` as a 30-day Actions artifact. Pushing a version tag such as `v1.1.1` builds and publishes the matching `DeployPilot-Setup-<version>.exe` and its SHA-256 checksum to GitHub Releases.
 
 ## Known limitations
 
@@ -112,7 +112,7 @@ GitHub Actions runs ESLint, unit tests, and a dependency security audit on windo
 - Diff sync relies on file size and modification time, not remote content hashes.
 - The built-in FTP client uses passive data connections; the passive-mode option is retained in the profile for compatibility.
 - The configured maintenance-mode filename is stored in the profile UI; automatic server maintenance-file orchestration is not yet part of this release. Transfer speed and ETA are estimates updated after each completed file.
-- ZIP verification checks entry sizes and safe relative paths, rejects symbolic links and special files, and confirms extraction succeeds; it is not an end-to-end remote content hash verification.
+- ZIP verification checks entry sizes and safe relative paths, rejects Windows-invalid names, symbolic links, and special files, and compares extracted file names and sizes with the downloaded backup manifest. It is not an end-to-end remote content hash verification.
 - SSH key support reads the selected key file at profile-save time. Re-select the key after moving or rotating it.
 
 ## License
