@@ -10,16 +10,30 @@ import { remoteJoin, assertSafeRemotePath } from './path-utils.js';
 import { selectExpiredBackups } from './retention.js';
 import { backupDirectory } from './profileStore.js';
 
+const WINDOWS_RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i;
+const WINDOWS_INVALID = /[<>:"|?*\\\u0000-\u001f]/;
+
 function stamp(date = new Date()) {
   const pad = (n) => String(n).padStart(2, '0');
   return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + '_' + pad(date.getHours()) + '-' + pad(date.getMinutes()) + '-' + pad(date.getSeconds());
 }
 
 function safeLocal(root, relative) {
-  const normalized = String(relative || '').replace(/\\/g, '/');
-  if (normalized.split('/').some((part) => part === '..' || part === '.' || !part)) throw new Error('Unsafe path returned by the server.');
-  const result = path.resolve(root, ...normalized.split('/'));
-  if (result !== path.resolve(root) && !result.startsWith(path.resolve(root) + path.sep)) throw new Error('Backup path escaped its temporary directory.');
+  const raw = String(relative || '');
+  if (raw.includes('\\')) {
+    throw new Error('Remote backup contains a backslash in a path: ' + JSON.stringify(raw));
+  }
+  const parts = raw.split('/');
+  if (parts.some((part) => !part || part === '.' || part === '..')) {
+    throw new Error('Unsafe path returned by the server: ' + JSON.stringify(raw));
+  }
+  if (parts.some((part) => WINDOWS_INVALID.test(part) || /[. ]$/.test(part) || WINDOWS_RESERVED.test(part))) {
+    throw new Error('Remote backup contains a path that is not safe on Windows: ' + JSON.stringify(raw));
+  }
+  const result = path.resolve(root, ...parts);
+  if (result !== path.resolve(root) && !result.startsWith(path.resolve(root) + path.sep)) {
+    throw new Error('Backup path escaped its temporary directory.');
+  }
   return result;
 }
 
@@ -40,13 +54,52 @@ async function downloadRemoteTree(connection, remoteRoot, localRoot, rules, sign
         const destination = safeLocal(localRoot, rel);
         await fs.mkdir(path.dirname(destination), { recursive: true });
         await connection.download(remote, destination);
-        files.push({ path: rel, size: entry.size || 0, modifiedAt: entry.modifiedAt || null });
+        const downloaded = await fs.stat(destination);
+        files.push({ path: rel, size: downloaded.size, remoteSize: Number(entry.size) || null, modifiedAt: entry.modifiedAt || null });
         onProgress?.({ file: rel, completed: files.length });
       }
     }
   }
   await walk(assertSafeRemotePath(remoteRoot, { allowAccountRoot: connection.allowAccountRoot }));
   return files;
+}
+
+async function verifyExtractedFiles(root, expectedFiles) {
+  const actual = [];
+  async function walk(directory, relative = '') {
+    const entries = await fs.readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      const rel = relative ? relative + '/' + entry.name : entry.name;
+      const full = path.join(directory, entry.name);
+      if (entry.isSymbolicLink()) {
+        throw new Error('ZIP verification found an unexpected symbolic link: ' + rel);
+      }
+      if (entry.isDirectory()) {
+        await walk(full, rel);
+      } else if (entry.isFile()) {
+        const info = await fs.stat(full);
+        actual.push({ path: rel, size: info.size });
+      }
+    }
+  }
+  await walk(root);
+  const expected = new Map((expectedFiles || []).map((file) => [file.path, Number(file.size)]));
+  if (actual.length !== expected.size) {
+    throw new Error('ZIP verification failed: expected ' + expected.size + ' files but extracted ' + actual.length + '.');
+  }
+  for (const file of actual) {
+    if (!expected.has(file.path)) {
+      throw new Error('ZIP verification found an unexpected file: ' + file.path);
+    }
+    if (expected.get(file.path) !== file.size) {
+      throw new Error('ZIP verification size mismatch for ' + file.path + ': expected ' + expected.get(file.path) + ', got ' + file.size + '.');
+    }
+    expected.delete(file.path);
+  }
+  if (expected.size) {
+    throw new Error('ZIP verification is missing files: ' + [...expected.keys()].slice(0, 5).join(', '));
+  }
+  return { valid: true, fileCount: actual.length };
 }
 
 async function zipDirectory(sourceDir, zipPath) {
@@ -74,10 +127,11 @@ export async function createBackup({ connection, profile, target, onProgress, si
   await fs.mkdir(contentRoot, { recursive: true });
   try {
     const rootStat = await connection.stat(remoteRoot);
-    if (rootStat && !rootStat.isDirectory) throw new Error('The backup target path exists but is not a directory.');
-    const files = rootStat
-      ? await downloadRemoteTree(connection, remoteRoot, contentRoot, profile.rules, signal, onProgress)
-      : [];
+    if (!rootStat) {
+      throw new Error('Backup target does not exist or is inaccessible: ' + remoteRoot);
+    }
+    if (!rootStat.isDirectory) throw new Error('The backup target path exists but is not a directory.');
+    const files = await downloadRemoteTree(connection, remoteRoot, contentRoot, profile.rules, signal, onProgress);
     const manifest = {
       version: 1,
       profileId: profile.id,
@@ -94,7 +148,7 @@ export async function createBackup({ connection, profile, target, onProgress, si
     await zipDirectory(contentRoot, zipPath);
     const verifyDir = path.join(tempRoot, 'verify');
     await extractZipSafely(zipPath, verifyDir);
-    const verified = await fs.readdir(verifyDir);
+    const verification = await verifyExtractedFiles(verifyDir, files);
     const backup = { id, path: zipPath, manifestPath, createdAt: manifest.createdAt, fileCount: files.length, targetId: target.id, targetName: target.name, remotePath: remoteRoot };
     const existing = (await listBackupsForDirectory(outputRoot)).filter((row) => row.path !== zipPath);
     const expired = selectExpiredBackups([backup, ...existing], profile.options?.retention ?? 10);
@@ -102,7 +156,7 @@ export async function createBackup({ connection, profile, target, onProgress, si
       await fs.rm(item.path, { force: true });
       await fs.rm(item.manifestPath, { force: true });
     }
-    return { ...backup, verified: Array.isArray(verified) };
+    return { ...backup, verified: verification.valid, verifiedFileCount: verification.fileCount };
   } catch (error) {
     await fs.rm(zipPath, { force: true }).catch(() => { /* Cleanup is best-effort after the original backup error. */ });
     await fs.rm(manifestPath, { force: true }).catch(() => { /* Cleanup is best-effort after the original backup error. */ });
