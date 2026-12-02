@@ -15,7 +15,7 @@ export function defaultProfile() {
     name: 'New project',
     color: '#14b8a6',
     description: '',
-    connection: { protocol: 'ftp', host: '', port: 21, username: '', passive: true, timeout: 30000, retries: 2, privateKeyPath: '' },
+    connection: { protocol: 'ftp', host: '', port: 21, username: '', passive: true, timeout: 30000, retries: 2, privateKeyPath: '', ftpAccountRoot: false },
     folders: { projectFolder: '', backupFolder: '' },
     targets: [],
     rules: { uploadExclude: 'node_modules/\\n.git/\\n.env\\n.env.*', backupExclude: '', protect: '', whitelist: '', whitelistMode: false },
