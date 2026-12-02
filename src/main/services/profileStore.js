@@ -72,6 +72,7 @@ export async function saveProfile(input, credentials = {}) {
   const next = structuredClone(input);
   next.id = existing?.id || input.id || crypto.randomUUID();
   next.connection = { ...(next.connection || {}) };
+  next.options = { ...(next.options || {}), abortOnBackupFailure: true };
   next.secret = { ...(existing?.secret || {}) };
   if (Object.hasOwn(credentials, 'password')) next.secret.password = encryptSecret(credentials.password);
   if (Object.hasOwn(credentials, 'passphrase')) next.secret.passphrase = encryptSecret(credentials.passphrase);
