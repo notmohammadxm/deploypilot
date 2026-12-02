@@ -17,15 +17,15 @@ function safeLocal(root, relative) {
   return result;
 }
 
-async function remoteFiles(connection, root, relative = '') {
+async function remoteFiles(connection, root, relative = '', allowAccountRoot = false) {
   const found = [];
-  const full = relative ? remoteJoin(root, relative) : assertSafeRemotePath(root);
+  const full = relative ? remoteJoin(root, relative, { allowRoot: allowAccountRoot }) : assertSafeRemotePath(root, { allowRoot: allowAccountRoot });
   const rows = await connection.list(full);
   for (const row of rows) {
     const rel = relative ? relative + '/' + row.name : row.name;
     if (row.isDirectory) found.push({ path: rel, isDirectory: true, size: 0, modifiedAt: row.modifiedAt });
     else if (row.isFile) found.push({ path: rel, isDirectory: false, size: row.size, modifiedAt: row.modifiedAt });
-    if (row.isDirectory) found.push(...await remoteFiles(connection, root, rel));
+    if (row.isDirectory) found.push(...await remoteFiles(connection, root, rel, allowAccountRoot));
   }
   return found;
 }
@@ -77,9 +77,14 @@ async function applyPermissions(connection, remotePath, isDirectory, enabled) {
 }
 
 export async function deployDirectory({ connection, profile, target, localRoot, localFiles, signal, onProgress, dryRun = false }) {
-  const remoteRoot = assertSafeRemotePath(target.remotePath);
-  const existing = await remoteFiles(connection, remoteRoot).catch((error) => {
-    if (/not found|no such|550|does not exist/i.test(error.message)) return [];
+  const allowAccountRoot = target.remotePath === '/' && profile.connection?.protocol !== 'sftp';
+  const remoteRoot = assertSafeRemotePath(target.remotePath, { allowRoot: allowAccountRoot });
+  const strategy = profile.options?.strategy || 'staging';
+  if (remoteRoot === '/' && strategy === 'staging') {
+    throw new Error('Staging swap is not available for the FTP account root. Choose Direct replace or Diff sync.');
+  }
+  const existing = await remoteFiles(connection, remoteRoot, '', allowAccountRoot).catch((error) => {
+    if (/not found|no such|does not exist|ENOENT/i.test(error.message)) return [];
     throw error;
   });
   const plan = createDeploymentPlan(localFiles, existing, profile.rules, {
@@ -121,7 +126,7 @@ export async function deployDirectory({ connection, profile, target, localRoot, 
     await runPool(plan.uploads, concurrency, async (file) => {
       checkCancelled(signal);
       const local = safeLocal(localRoot, file.path);
-      const remote = remoteJoin(root, file.path);
+      const remote = remoteJoin(root, file.path, { allowRoot: allowAccountRoot });
       await connection.mkdir(path.posix.dirname(remote));
       await runWithRetries(() => connection.upload(local, remote), retries, signal);
       await applyPermissions(connection, remote, false, profile.options?.chmod);
@@ -133,7 +138,6 @@ export async function deployDirectory({ connection, profile, target, localRoot, 
     }
   };
 
-  const strategy = profile.options?.strategy || 'staging';
   if (strategy === 'staging') {
     const parent = path.posix.dirname(remoteRoot);
     if (parent === '/') throw new Error('Staging directly under the server root is not allowed.');
@@ -149,7 +153,7 @@ export async function deployDirectory({ connection, profile, target, localRoot, 
     try {
       await uploadFiles(stageRoot);
       await preserveProtectedFiles(connection, remoteRoot, stageRoot, profile.rules, tempRoot, signal).catch((error) => {
-        if (/not found|no such|550|does not exist/i.test(error.message)) return 0;
+        if (/not found|no such|does not exist|ENOENT/i.test(error.message)) return 0;
         throw error;
       });
       checkCancelled(signal);
@@ -179,7 +183,7 @@ export async function deployDirectory({ connection, profile, target, localRoot, 
     await uploadFiles(remoteRoot);
     for (const deletion of plan.deletions) {
       checkCancelled(signal);
-      await connection.remove(remoteJoin(remoteRoot, deletion.path), remoteRoot);
+      await connection.remove(remoteJoin(remoteRoot, deletion.path, { allowRoot: allowAccountRoot }), remoteRoot);
       report(deletion.path, 'delete');
     }
   }
