@@ -1,7 +1,7 @@
 import test from 'node:test';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { normalizeRemotePath, assertSafeRemotePath, assertRemoteWithin, assertRemoteSibling, remoteJoin } from '../src/main/services/path-utils.js';
+import { normalizeRemotePath, assertSafeRemotePath, assertSafeTargetPath, assertRemoteWithin, assertRemoteSibling, remoteJoin } from '../src/main/services/path-utils.js';
 import { evaluateUploadPath, evaluateBackupPath } from '../src/main/services/rules.js';
 import { selectExpiredBackups } from '../src/main/services/retention.js';
 import { createDeploymentPlan } from '../src/main/services/planner.js';
@@ -99,4 +99,73 @@ test('safe ZIP extraction rejects traversal, absolute paths, unsafe Windows name
     fileName: 'payload-link',
     externalFileAttributes: (0o120777 << 16) >>> 0
   }), /symbolic links/i);
+});
+
+
+test('FTP and FTPS account root is allowed while SFTP and generic filesystem roots remain rejected', () => {
+  assert.equal(assertSafeTargetPath('/', 'ftp'), '/');
+  assert.equal(assertSafeTargetPath('/', 'ftps-explicit'), '/');
+  assert.equal(assertSafeTargetPath('/', 'ftps-implicit'), '/');
+  assert.throws(() => assertSafeTargetPath('/', 'sftp'));
+  assert.throws(() => assertSafeRemotePath('/'));
+  assert.equal(remoteJoin('/', 'index.php', { allowRoot: true }), '/index.php');
+  assert.equal(assertRemoteWithin('/', '/json_PArchive_Data/users.json', { allowRoot: true }), '/json_PArchive_Data/users.json');
+  assert.throws(() => assertRemoteWithin('/', '/', { allowRoot: true }));
+  assert.throws(() => assertRemoteSibling('/', '/site.__deploy_tmp__'));
+});
+
+test('safe ZIP extraction accepts normal PArchive folders, letters, digits, spaces, and Unicode names', () => {
+  const root = path.resolve('deploypilot-extract-root');
+  const valid = [
+    'BackupPArchiveData/1405-07-26_2/users.json',
+    'json_PArchive_Data/performance_monthly_infra.json',
+    'README.md',
+    'file123.php',
+    'index.php',
+    'assets/v1.1.1.js',
+    'My Project/file name.txt',
+    'آرشیو/اطلاعات.json'
+  ];
+  for (const fileName of valid) {
+    assert.doesNotThrow(() => resolveZipEntry(root, { fileName, externalFileAttributes: (0o100644 << 16) >>> 0 }), fileName);
+  }
+});
+
+test('safe ZIP extraction rejects Windows-invalid characters and reserved device names even with extensions', () => {
+  const root = path.resolve('deploypilot-extract-root');
+  const invalid = [
+    'CON', 'CON.txt', 'con.txt', 'NUL.tar.gz', 'COM1.log', 'LPT9.txt',
+    'folder/bad:name.txt', 'folder/bad?.txt', 'folder/bad*.txt',
+    'folder/bad<name>.txt', 'folder/bad|name.txt', 'folder/trailingdot.',
+    'folder/trailingspace ', 'folder/back\\\\slash.txt'
+  ];
+  for (const fileName of invalid) {
+    assert.throws(
+      () => resolveZipEntry(root, { fileName, externalFileAttributes: (0o100644 << 16) >>> 0 }),
+      undefined,
+      fileName
+    );
+  }
+});
+
+test('PArchive protected data stays out of Diff deletions while unrelated stale files are deleted', () => {
+  const rules = {
+    uploadExclude: '/BackupPArchiveData/\\n/json_PArchive_Data/\\n/remote_videos/\\n/trash_files/\\n/uploads/',
+    backupExclude: '/.well-known/\\n/hamkarico_server/\\n/remote_videos/\\n/test/\\n/trash_files/\\n/uploads/',
+    protect: '/BackupPArchiveData/\\n/json_PArchive_Data/\\n/remote_videos/\\n/trash_files/\\n/uploads/'
+  };
+  assert.equal(evaluateUploadPath('json_PArchive_Data/users.json', rules).action, 'skip');
+  assert.equal(evaluateBackupPath('uploads/photo.jpg', rules).action, 'skip');
+  assert.equal(evaluateBackupPath('json_PArchive_Data/users.json', rules).action, 'include');
+  const local = [{ path: 'index.php', size: 15, mtimeMs: 2000 }];
+  const remote = [
+    { path: 'index.php', size: 10, modifiedAt: new Date(1000) },
+    { path: 'json_PArchive_Data/users.json', size: 100, modifiedAt: new Date(1000) },
+    { path: 'uploads/photo.jpg', size: 50, modifiedAt: new Date(1000) },
+    { path: 'old.php', size: 5, modifiedAt: new Date(1000) }
+  ];
+  const plan = createDeploymentPlan(local, remote, rules, { strategy: 'diff', deleteRemoved: true });
+  assert.deepEqual(plan.deletions.map((file) => file.path), ['old.php']);
+  assert.ok(plan.skipped.some((file) => file.path === 'json_PArchive_Data/users.json'));
+  assert.ok(plan.skipped.some((file) => file.path === 'uploads/photo.jpg'));
 });
