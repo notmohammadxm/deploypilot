@@ -7,7 +7,7 @@ import { getProfileWithSecrets } from './profileStore.js';
 import { createBackup, assertBackupBelongsToProfile } from './backup.js';
 import { scanLocalProject } from './scanner.js';
 import { deployDirectory } from './uploader.js';
-import { assertSafeRemotePath } from './path-utils.js';
+import { assertSafeDeploymentTarget } from './path-utils.js';
 import { recordHistory } from './history.js';
 
 export async function restoreBackup(profileId, backup, confirmed, onProgress) {
@@ -16,7 +16,10 @@ export async function restoreBackup(profileId, backup, confirmed, onProgress) {
   backup.path = assertBackupBelongsToProfile(profile, backup.path);
   const target = profile.targets.find((row) => row.id === backup.targetId);
   if (!target) throw new Error('The backup target does not exist in this profile.');
-  assertSafeRemotePath(target.remotePath);
+  const protocol = profile.connection?.protocol || 'ftp';
+  const allowAccountRoot = protocol !== 'sftp' && profile.connection?.ftpAccountRoot === true;
+  const safeTargetPath = assertSafeDeploymentTarget(target.remotePath, { allowAccountRoot, strategy: 'diff' });
+  const accountRootRestore = safeTargetPath === '/';
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'deploypilot-restore-'));
   let connection;
   try {
@@ -29,7 +32,7 @@ export async function restoreBackup(profileId, backup, confirmed, onProgress) {
     onProgress?.({ step: 'restore', status: 'running', files: scan.files.length });
     const restored = await deployDirectory({
       connection,
-      profile: { ...profile, options: { ...profile.options, strategy: 'staging', deleteRemoved: false } },
+      profile: { ...profile, options: { ...profile.options, strategy: accountRootRestore ? 'diff' : 'staging', deleteRemoved: accountRootRestore } },
       target,
       localRoot: tempRoot,
       localFiles: scan.files,
