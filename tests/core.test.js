@@ -145,6 +145,8 @@ test('safe ZIP extraction rejects invalid Windows characters, reserved device na
     'folder/bad:name.txt', 'folder/bad?.txt', 'folder/bad*.txt',
     'folder/bad<name>.txt', 'folder/bad|name.txt',
     'folder/trailingdot.', 'folder/trailingspace ',
+    'folder/bad' + String.fromCharCode(1) + '.txt',
+    'folder/del' + String.fromCharCode(127) + '.txt',
     'folder/back' + String.fromCharCode(92) + 'slash.txt'
   ];
   for (const fileName of invalid) {
