@@ -254,7 +254,7 @@ async function saveProfileForm() {
   const bool = (name) => data.get(name) === 'on';
   const protocol = data.get('protocol');
   const allowAccountRoot = protocol !== 'sftp' && bool('ftpAccountRoot');
-  const usesAccountRoot = targets.some((target) => target.enabled && target.remotePath.trim().replace(/\\/g, '/') === '/');
+  const usesAccountRoot = targets.some((target) => target.enabled && /^\\/*$/.test(target.remotePath.trim().replace(/\\/g, '/')));
   if (usesAccountRoot && !allowAccountRoot) {
     toast('Target / requires the explicit jailed FTP account-root option. Confirm that FTP / is restricted to the website folder.', 'error');
     return;
