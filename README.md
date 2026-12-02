@@ -12,7 +12,7 @@ DeployPilot is a Windows desktop deployment utility for profile-based FTP, FTPS,
 - **Protocols:** FTP, explicit FTPS, implicit FTPS, and SFTP with password or encrypted SSH private key credentials.
 - **Backups:** recursive remote download, ZIP archive, sidecar manifest.json, extraction verification, and per-target retention.
 - **Deployment:** staging swap (default), direct replace, or diff sync based on size and modification time.
-- **Safety:** absolute remote target validation, root/home-root rejection, scoped destructive operations, server-protect rules, explicit confirmation, and a safety backup before rollback.
+- **Safety:** validated remote targets, FTP/FTPS jailed-account-root support, filesystem-root/home-root rejection, scoped destructive operations, server-protect rules, explicit confirmation, mandatory account-root backups, and a safety backup before rollback.
 - **Rules:** gitignore syntax for upload exclusions, backup exclusions, protected remote files, and optional whitelist mode.
 - **Operations:** dry-run plan, hooks, retry backoff, deployment history, logs, diagnostics copy, read-only remote browser, and Windows notifications.
 
@@ -45,11 +45,11 @@ The installer is written to dist/DeployPilot-Setup-1.0.0.exe for version 1.0.0. 
 1. Open **Projects → New profile** and enter a project name.
 2. Choose FTP, FTPS Explicit, FTPS Implicit, or SFTP. Enter host, port, username, and credentials. For SFTP key authentication, choose the private key file and optionally enter its passphrase.
 3. Choose the local project folder and a separate backup folder.
-4. Add targets. Use an absolute server path below the account home, for example /home/deploy/public_html. Do not enter /, /home/deploy, or another home/filesystem root.
+4. Add targets. Use an absolute path below the account home, for example /home/deploy/public_html. FTP and FTPS may also use `/` when the account is jailed to its own website folder; this is the account root, not the host filesystem root. Account-root deployment supports Direct replace or Diff sync only, and automatic backup must remain enabled. SFTP account root and filesystem roots are rejected.
 5. Configure rules. Add paths such as node_modules/, .git/, and .env to Upload Exclude. Add user-uploaded server paths such as uploads/ to Protect on server.
 6. Press **Test connection**. Use the read-only **Browse** action to inspect the remote folder structure and choose a target path.
 7. Run a **Dry run** to inspect uploads, protected/skipped files, and diff deletions. Dry run does not run shell hooks or change remote files.
-8. Publish. DeployPilot validates the profile, connects, runs the pre-deploy hook, scans local files, creates and verifies each target backup, applies the upload strategy, runs the post-deploy hook, and stores history.
+8. Publish. DeployPilot validates the profile, connects, runs the pre-deploy hook, scans local files, downloads each remote target, creates a ZIP, extracts it into a verification directory, and compares every extracted filename and size with the downloaded manifest. If backup or verification fails, deployment stops unconditionally. Only a verified backup permits the upload strategy to continue.
 9. To roll back, open **Backups** or **History** and select a snapshot. DeployPilot takes a fresh safety backup before restoring it.
 
 ## Rule syntax and precedence
@@ -67,9 +67,9 @@ Upload Exclude does not automatically mean Protect on server. Use Protect on ser
 
 ## Deployment strategies
 
-- **Staging swap:** upload into a sibling .__deploy_tmp__ folder, preserve protected server files, rename the current target to .__old__, move the new tree into place, and remove the old tree. If the second rename fails, the previous target is restored.
-- **Direct replace:** upload eligible files over the existing remote target; no remote cleanup is performed.
-- **Diff sync:** upload changed files using size and modification time; optionally delete remote-only files, excluding protected paths.
+- **Staging swap:** upload into a sibling .__deploy_tmp__ folder, preserve protected server files, rename the current target to .__old__, move the new tree into place, and remove the old tree. If the second rename fails, the previous target is restored. Staging is not supported at FTP/FTPS account root.
+- **Direct replace:** upload eligible files over the existing remote target; no remote cleanup is performed. This is supported at FTP/FTPS account root.
+- **Diff sync:** upload changed files using size and modification time; optionally delete remote-only files, excluding protected paths. This is the account-root option for controlled cleanup; explicitly protect all server-maintained directories before enabling Delete removed files.
 
 FTP operations are serialized on the FTP connection. SFTP transfers use the configured concurrency (1–8). Retry attempts use exponential backoff.
 
@@ -111,7 +111,7 @@ GitHub Actions runs ESLint, unit tests, and a dependency security audit on windo
 - Diff sync relies on file size and modification time, not remote content hashes.
 - The built-in FTP client uses passive data connections; the passive-mode option is retained in the profile for compatibility.
 - The configured maintenance-mode filename is stored in the profile UI; automatic server maintenance-file orchestration is not yet part of this release. Transfer speed and ETA are estimates updated after each completed file.
-- ZIP verification checks entry sizes and safe relative paths, rejects symbolic links and special files, and confirms extraction succeeds; it is not an end-to-end remote content hash verification.
+- ZIP verification checks entry sizes and safe relative paths, rejects Windows-invalid names, symbolic links, and special files, and compares the extracted file names and sizes against the backup manifest. It is not an end-to-end remote content hash verification.
 - SSH key support reads the selected key file at profile-save time. Re-select the key after moving or rotating it.
 
 ## License
