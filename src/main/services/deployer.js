@@ -7,7 +7,7 @@ import { createBackup } from './backup.js';
 import { deployDirectory, remoteFiles } from './uploader.js';
 import { runHook } from './hooks.js';
 import { recordHistory } from './history.js';
-import { assertSafeRemotePath } from './path-utils.js';
+import { assertSafeDeploymentTarget } from './path-utils.js';
 import { evaluateBackupPath } from './rules.js';
 
 function emit(progress, step, status, detail = {}) {
@@ -20,7 +20,11 @@ function validate(profile) {
   if (!profile.folders?.projectFolder) throw new Error('Choose a local project folder.');
   if (!profile.folders?.backupFolder && profile.options?.backup) throw new Error('Choose a local backup folder or disable backups.');
   if (!Array.isArray(profile.targets) || !profile.targets.some((target) => target.enabled)) throw new Error('Enable at least one remote target.');
-  for (const target of profile.targets.filter((item) => item.enabled)) assertSafeRemotePath(target.remotePath);
+  const protocol = profile.connection?.protocol || 'ftp';
+  const allowAccountRoot = protocol !== 'sftp' && profile.connection?.ftpAccountRoot === true;
+  for (const target of profile.targets.filter((item) => item.enabled)) {
+    assertSafeDeploymentTarget(target.remotePath, { allowAccountRoot, strategy: profile.options?.strategy || 'staging' });
+  }
 }
 
 function historyPayload(result) {
