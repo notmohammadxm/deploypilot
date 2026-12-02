@@ -70,16 +70,21 @@ class FtpConnection {
   }
   async rename(from, to, scope) {
     if (scope) { assertRemoteSibling(scope, from); assertRemoteSibling(scope, to); }
-    else { ftpSafePath(from); ftpSafePath(to); }
+    else {
+      const safeFrom = ftpSafePath(from);
+      const safeTo = ftpSafePath(to);
+      if (safeFrom === '/' || safeTo === '/') throw new Error('Refusing to rename the FTP account root.');
+    }
     await this.client.rename(from, to);
   }
   async remove(remotePath, scope) {
-    if (scope) assertRemoteWithin(scope, remotePath, { allowRoot: scope === '/' }); else ftpSafePath(remotePath);
+    if (scope) assertRemoteWithin(scope, remotePath, { allowRoot: scope === '/' });
+    else if (ftpSafePath(remotePath) === '/') throw new Error('Refusing to remove the FTP account root.');
     await this.client.remove(remotePath);
   }
   async removeDir(remotePath, scope) {
-    if (scope) assertRemoteSibling(scope, remotePath); else ftpSafePath(remotePath);
-    if (remotePath === '/') throw new Error('Refusing to remove the FTP account root.');
+    if (scope) assertRemoteSibling(scope, remotePath);
+    else if (ftpSafePath(remotePath) === '/') throw new Error('Refusing to remove the FTP account root.');
     await this.client.removeDir(remotePath);
   }
   async close() { this.client.close(); }
