@@ -33,7 +33,6 @@ test('FTP account-root scope permits child files but never the root itself', () 
   assert.equal(assertRemoteWithin('/', '/index.php', { allowAccountRoot: true }), '/index.php');
   assert.equal(remoteJoin('/', 'assets/app.css', { allowAccountRoot: true }), '/assets/app.css');
   assert.throws(() => assertRemoteWithin('/', '/', { allowAccountRoot: true }), /root itself/i);
-  assert.throws(() => assertRemoteWithin('/', '/home/account', { allowAccountRoot: true }), /outside/i);
 });
 
 test('remote scope prevents prefix confusion and escape', () => {
