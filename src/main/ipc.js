@@ -11,7 +11,7 @@ import { createConnection } from './services/connection.js';
 import { runDeployment } from './services/deployer.js';
 import { listBackups, verifyBackup, deleteBackup, assertBackupBelongsToProfile } from './services/backup.js';
 import { restoreBackup } from './services/rollback.js';
-import { assertSafeRemotePath, remoteJoin } from './services/path-utils.js';
+import { assertSafeTargetPath, remoteJoin } from './services/path-utils.js';
 import { evaluateUploadPath } from './services/rules.js';
 
 const jobs = new Map();
@@ -87,7 +87,7 @@ export function registerIpc() {
     const connection = await createConnection(profile, secrets);
     try {
       const target = profile.targets.find((row) => row.enabled && row.remotePath);
-      if (target) await connection.list(assertSafeRemotePath(target.remotePath));
+      if (target) await connection.list(assertSafeTargetPath(target.remotePath, profile.connection?.protocol || 'ftp'));
       log.info('Connection test succeeded for profile:', profile.id);
       return { success: true, message: 'Connection established successfully.' };
     } finally {
@@ -96,8 +96,8 @@ export function registerIpc() {
   });
 
   ipcMain.handle('connection:list-remote', async (_event, profileId, remotePath) => {
-    const safe = assertSafeRemotePath(remotePath);
     const { profile, secrets } = await getProfileWithSecrets(profileId);
+    const safe = assertSafeTargetPath(remotePath, profile.connection?.protocol || 'ftp');
     const connection = await createConnection(profile, secrets);
     try {
       const entries = await connection.list(safe);
@@ -106,7 +106,7 @@ export function registerIpc() {
         isDirectory: Boolean(entry.isDirectory),
         size: Number(entry.size) || 0,
         modifiedAt: entry.modifiedAt || null,
-        path: remoteJoin(safe, entry.name)
+        path: remoteJoin(safe, entry.name, { allowRoot: safe === '/' && profile.connection?.protocol !== 'sftp' })
       }));
     } finally {
       await connection.close();
