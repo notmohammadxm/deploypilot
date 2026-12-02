@@ -12,7 +12,7 @@ DeployPilot is a Windows desktop deployment utility for profile-based FTP, FTPS,
 - **Protocols:** FTP, explicit FTPS, implicit FTPS, and SFTP with password or encrypted SSH private key credentials.
 - **Backups:** recursive remote download, ZIP archive, sidecar manifest.json, extraction verification, and per-target retention.
 - **Deployment:** staging swap (default), direct replace, or diff sync based on size and modification time.
-- **Safety:** absolute remote target validation, root/home-root rejection, scoped destructive operations, server-protect rules, explicit confirmation, and a safety backup before rollback.
+- **Safety:** absolute remote target validation, home-root rejection, scoped destructive operations, server-protect rules, explicit confirmation, and a safety backup before rollback. An opt-in FTP account-root mode supports chrooted hosting accounts where FTP `/` is the website document root; it is unavailable for SFTP and cannot use staging swap.
 - **Rules:** gitignore syntax for upload exclusions, backup exclusions, protected remote files, and optional whitelist mode.
 - **Operations:** dry-run plan, hooks, retry backoff, deployment history, logs, diagnostics copy, read-only remote browser, and Windows notifications.
 
@@ -45,7 +45,7 @@ The installer is written to dist/DeployPilot-Setup-1.0.0.exe for version 1.0.0. 
 1. Open **Projects → New profile** and enter a project name.
 2. Choose FTP, FTPS Explicit, FTPS Implicit, or SFTP. Enter host, port, username, and credentials. For SFTP key authentication, choose the private key file and optionally enter its passphrase.
 3. Choose the local project folder and a separate backup folder.
-4. Add targets. Use an absolute server path below the account home, for example /home/deploy/public_html. Do not enter /, /home/deploy, or another home/filesystem root.
+4. Add targets. Normally use an absolute server path below the account home, for example /home/deploy/public_html. For a hosting account that is chrooted to the website folder, first verify in the remote browser that FTP `/` shows only the website files, then enable **FTP account is jailed to the website root** and use `/` as the target. Never enable this option for an account that can browse above the website folder.
 5. Configure rules. Add paths such as node_modules/, .git/, and .env to Upload Exclude. Add user-uploaded server paths such as uploads/ to Protect on server.
 6. Press **Test connection**. Use the read-only **Browse** action to inspect the remote folder structure and choose a target path.
 7. Run a **Dry run** to inspect uploads, protected/skipped files, and diff deletions. Dry run does not run shell hooks or change remote files.
@@ -67,7 +67,7 @@ Upload Exclude does not automatically mean Protect on server. Use Protect on ser
 
 ## Deployment strategies
 
-- **Staging swap:** upload into a sibling .__deploy_tmp__ folder, preserve protected server files, rename the current target to .__old__, move the new tree into place, and remove the old tree. If the second rename fails, the previous target is restored.
+- **Staging swap:** upload into a sibling .__deploy_tmp__ folder, preserve protected server files, rename the current target to .__old__, move the new tree into place, and remove the old tree. If the second rename fails, the previous target is restored. Staging swap is intentionally rejected when the target is the FTP account root (`/`); use Direct replace or Diff sync instead. Direct replace does not delete remote-only files. Diff sync deletion must be reviewed in a dry run.
 - **Direct replace:** upload eligible files over the existing remote target; no remote cleanup is performed.
 - **Diff sync:** upload changed files using size and modification time; optionally delete remote-only files, excluding protected paths.
 
@@ -108,6 +108,7 @@ GitHub Actions runs ESLint, unit tests, and a dependency security audit on windo
 ## Known limitations
 
 - FTP/FTPS servers differ in support for SITE CHMOD, timestamps, and recursive remove operations. chmod is best-effort and server dependent.
+- FTP account-root mode relies on the hosting provider's chroot/jail boundary. DeployPilot treats FTP `/` as a scoped website directory only after the user explicitly confirms that restriction; it does not independently prove server-side chroot isolation.
 - Diff sync relies on file size and modification time, not remote content hashes.
 - The built-in FTP client uses passive data connections; the passive-mode option is retained in the profile for compatibility.
 - The configured maintenance-mode filename is stored in the profile UI; automatic server maintenance-file orchestration is not yet part of this release. Transfer speed and ETA are estimates updated after each completed file.
