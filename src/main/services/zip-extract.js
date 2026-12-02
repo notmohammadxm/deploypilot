@@ -10,7 +10,7 @@ const WINDOWS_INVALID = /[<>:"|?*\\\u0000-\u001f]/;
 export function resolveZipEntry(rootDirectory, entry) {
   const root = path.resolve(rootDirectory);
   const fileName = entry?.fileName;
-  if (typeof fileName !== 'string' || !fileName || fileName.includes('\\\\')) {
+  if (typeof fileName !== 'string' || !fileName || fileName.includes('\\')) {
     throw new Error('ZIP contains an invalid entry name.');
   }
   const validationError = yauzl.validateFileName(fileName);
