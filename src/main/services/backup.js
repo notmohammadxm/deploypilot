@@ -32,7 +32,7 @@ async function downloadRemoteTree(connection, remoteRoot, localRoot, rules, sign
       const rel = relative ? relative + '/' + entry.name : entry.name;
       const decision = evaluateBackupPath(rel, rules, entry.isDirectory);
       if (decision.action !== 'include') continue;
-      const remote = remoteJoin(remoteRoot, rel);
+      const remote = remoteJoin(remoteRoot, rel, { allowAccountRoot: connection.allowAccountRoot });
       if (entry.isDirectory) {
         await fs.mkdir(safeLocal(localRoot, rel), { recursive: true });
         await walk(remote, rel);
@@ -45,7 +45,7 @@ async function downloadRemoteTree(connection, remoteRoot, localRoot, rules, sign
       }
     }
   }
-  await walk(assertSafeRemotePath(remoteRoot));
+  await walk(assertSafeRemotePath(remoteRoot, { allowAccountRoot: connection.allowAccountRoot }));
   return files;
 }
 
@@ -63,7 +63,7 @@ async function zipDirectory(sourceDir, zipPath) {
 
 export async function createBackup({ connection, profile, target, onProgress, signal }) {
   if (!profile.options?.backup) return null;
-  const remoteRoot = assertSafeRemotePath(target.remotePath);
+  const remoteRoot = assertSafeRemotePath(target.remotePath, { allowAccountRoot: connection.allowAccountRoot });
   const outputRoot = backupDirectory(profile.name, target.name, profile.folders.backupFolder);
   await fs.mkdir(outputRoot, { recursive: true });
   const id = stamp();
