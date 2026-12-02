@@ -69,7 +69,7 @@ Upload Exclude does not automatically mean Protect on server. Use Protect on ser
 
 - **Staging swap:** upload into a sibling .__deploy_tmp__ folder, preserve protected server files, rename the current target to .__old__, move the new tree into place, and remove the old tree. If the second rename fails, the previous target is restored. Staging swap is intentionally rejected when the target is the FTP account root (`/`); use Direct replace or Diff sync instead. Direct replace does not delete remote-only files. Diff sync deletion must be reviewed in a dry run.
 - **Direct replace:** upload eligible files over the existing remote target; no remote cleanup is performed.
-- **Diff sync:** upload changed files using size and modification time; optionally delete remote-only files, excluding protected paths.
+- **Diff sync:** upload changed files using size and modification time; optionally delete remote-only files, excluding protected paths. Rollback to an FTP account-root target uses Diff sync with remote-only file deletion enabled, while **Protect on server** paths remain excluded from deletion.
 
 FTP operations are serialized on the FTP connection. SFTP transfers use the configured concurrency (1–8). Retry attempts use exponential backoff.
 
