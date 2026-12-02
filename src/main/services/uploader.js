@@ -81,7 +81,7 @@ async function applyPermissions(connection, remotePath, isDirectory, enabled) {
 export async function deployDirectory({ connection, profile, target, localRoot, localFiles, signal, onProgress, dryRun = false }) {
   const remoteRoot = assertSafeDeploymentTarget(target.remotePath, { allowAccountRoot: connection.allowAccountRoot, strategy: profile.options?.strategy || 'staging' });
   const existing = await remoteFiles(connection, remoteRoot).catch((error) => {
-    if (/not found|no such|550|does not exist/i.test(error.message)) return [];
+    if (/not found|no such|does not exist|ENOENT/i.test(error.message)) return [];
     throw error;
   });
   const plan = createDeploymentPlan(localFiles, existing, profile.rules, {
@@ -153,7 +153,7 @@ export async function deployDirectory({ connection, profile, target, localRoot, 
     try {
       await uploadFiles(stageRoot);
       await preserveProtectedFiles(connection, remoteRoot, stageRoot, profile.rules, tempRoot, signal).catch((error) => {
-        if (/not found|no such|550|does not exist/i.test(error.message)) return 0;
+        if (/not found|no such|does not exist|ENOENT/i.test(error.message)) return 0;
         throw error;
       });
       checkCancelled(signal);
