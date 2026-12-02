@@ -5,7 +5,14 @@ import { pipeline } from 'node:stream/promises';
 import yauzl from 'yauzl';
 
 const WINDOWS_RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i;
-const WINDOWS_INVALID = /[<>:"|?*\\\u0000-\u001f]/;
+const WINDOWS_INVALID = /[<>:"|?*\\]/;
+
+function hasWindowsControlCharacter(value) {
+  return [...value].some((character) => {
+    const code = character.charCodeAt(0);
+    return code < 0x20 || code === 0x7f;
+  });
+}
 
 export function resolveZipEntry(rootDirectory, entry) {
   const root = path.resolve(rootDirectory);
@@ -22,7 +29,7 @@ export function resolveZipEntry(rootDirectory, entry) {
   if (!relativeName || parts.some((part) => !part || part === '.' || part === '..')) {
     throw new Error('ZIP contains an unsafe relative path.');
   }
-  if (parts.some((part) => WINDOWS_INVALID.test(part) || /[. ]$/.test(part) || WINDOWS_RESERVED.test(part))) {
+  if (parts.some((part) => hasWindowsControlCharacter(part) || WINDOWS_INVALID.test(part) || /[. ]$/.test(part) || WINDOWS_RESERVED.test(part))) {
     throw new Error('ZIP contains a path that is not safe on Windows: ' + JSON.stringify(fileName));
   }
 
