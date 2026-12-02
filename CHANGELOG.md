@@ -9,6 +9,7 @@
 - Always abort deployment when a requested backup fails, and record target-level backup failure details in history.
 - Support safe FTP/FTPS account-root backup, Direct replace, and Diff sync; keep Staging swap disabled at the jailed account root and require backup there.
 - Separate Dry Run plan reporting from actual upload status.
+- Align Windows CI with the Node.js 22.12 runtime required by current Electron packaging dependencies.
 
 ## 1.1.0
 
