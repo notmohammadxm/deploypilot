@@ -10,15 +10,24 @@ import { remoteJoin, assertSafeRemotePath } from './path-utils.js';
 import { selectExpiredBackups } from './retention.js';
 import { backupDirectory } from './profileStore.js';
 
+const WINDOWS_RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i;
+const WINDOWS_INVALID = /[<>:"|?*\\\u0000-\u001f]/;
+
 function stamp(date = new Date()) {
   const pad = (n) => String(n).padStart(2, '0');
   return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + '_' + pad(date.getHours()) + '-' + pad(date.getMinutes()) + '-' + pad(date.getSeconds());
 }
 
 function safeLocal(root, relative) {
-  const normalized = String(relative || '').replace(/\\/g, '/');
-  if (normalized.split('/').some((part) => part === '..' || part === '.' || !part)) throw new Error('Unsafe path returned by the server.');
-  const result = path.resolve(root, ...normalized.split('/'));
+  const raw = String(relative || '');
+  if (raw.includes('\\')) throw new Error('Remote backup contains a backslash in a path: ' + JSON.stringify(raw));
+  const normalized = raw.replace(/\\/g, '/');
+  const parts = normalized.split('/');
+  if (parts.some((part) => part === '..' || part === '.' || !part)) throw new Error('Unsafe path returned by the server: ' + JSON.stringify(raw));
+  if (parts.some((part) => WINDOWS_INVALID.test(part) || /[. ]$/.test(part) || WINDOWS_RESERVED.test(part))) {
+    throw new Error('Remote backup contains a path that is not safe on Windows: ' + JSON.stringify(raw));
+  }
+  const result = path.resolve(root, ...parts);
   if (result !== path.resolve(root) && !result.startsWith(path.resolve(root) + path.sep)) throw new Error('Backup path escaped its temporary directory.');
   return result;
 }
