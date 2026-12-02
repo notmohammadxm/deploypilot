@@ -54,16 +54,20 @@ class FtpConnection {
   }
   async upload(localPath, remotePath) {
     const safe = this.safePath(remotePath);
+    if (safe === '/') throw new Error('The FTP account root is a directory and cannot be overwritten as a file.');
     const parent = path.posix.dirname(safe);
     if (parent !== '/') await this.client.ensureDir(parent);
     await this.client.uploadFrom(localPath, safe);
   }
   async download(remotePath, localPath) {
+    const safe = this.safePath(remotePath);
+    if (safe === '/') throw new Error('The FTP account root is a directory and cannot be downloaded as a file.');
     await fs.mkdir(path.dirname(localPath), { recursive: true });
-    await this.client.downloadTo(localPath, this.safePath(remotePath));
+    await this.client.downloadTo(localPath, safe);
   }
   async chmod(remotePath, mode) {
     const safe = this.safePath(remotePath);
+    if (safe === '/') throw new Error('Refusing to change permissions on the FTP account root.');
     const octal = Number(mode).toString(8);
     await this.client.send('SITE CHMOD ' + octal + ' "' + safe.replace(/"/g, '') + '"');
   }
