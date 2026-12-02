@@ -106,7 +106,7 @@ function render() {
 
 function renderProjects(root) {
   if (!state.profiles.length) {
-    root.innerHTML = '<div class="empty-state"><div class="empty-icon">▦</div><h3>No deployment profiles yet</h3><p>Create a profile to save your project folder, server credentials, remote targets, rules, and deployment options.</p><button class="btn primary" id="empty-new-profile">＋ Create your first profile</button></div>';
+    root.innerHTML = '<div class="empty-state"><div class="empty-icon">' + iconSvg('grid', 23) + '</div><h3>No deployment profiles yet</h3><p>Create a profile to save your project folder, server credentials, remote targets, rules, and deployment options.</p><button class="btn primary" id="empty-new-profile">' + iconSvg('plus') + ' Create your first profile</button></div>';
     return;
   }
   root.innerHTML = '<div class="grid">' + state.profiles.map((profile) => {
@@ -118,7 +118,7 @@ function renderProjects(root) {
 function renderDeploy(root) {
   const profile = activeProfile();
   if (!profile) {
-    root.innerHTML = '<div class="empty-state"><div class="empty-icon">↗</div><h3>Select a deployment profile</h3><p>DeployPilot keeps each project connection, target, and rule set isolated in its own profile.</p><button class="btn primary" id="empty-new-profile">＋ Create profile</button></div>';
+    root.innerHTML = '<div class="empty-state"><div class="empty-icon">' + iconSvg('rocket', 23) + '</div><h3>Select a deployment profile</h3><p>DeployPilot keeps each project connection, target, and rule set isolated in its own profile.</p><button class="btn primary" id="empty-new-profile">' + iconSvg('plus') + ' Create profile</button></div>';
     return;
   }
   const targets = profile.targets || [];
@@ -131,7 +131,7 @@ function renderDeploy(root) {
     '<div class="section-divider"></div><div class="card-header"><div><h3>Remote targets</h3><div class="card-subtitle">' + enabled.length + ' of ' + targets.length + ' targets enabled</div></div><button class="btn small" id="edit-targets">Manage targets</button></div>' +
     (targets.length ? targets.map((target) => '<div class="target-row"><div class="target-info"><strong>' + esc(target.name) + '</strong><span>' + (target.enabled ? 'Enabled' : 'Disabled') + '</span></div><div class="path-text">' + esc(target.remotePath || 'Path not configured') + '</div><div class="target-info"><span>' + esc(target.localSubfolder || 'Project root') + '</span></div><div class="target-actions"><button class="btn small" data-browse="' + esc(target.id) + '">Browse</button><span class="tag ' + (target.enabled ? 'success' : '') + '">' + (target.enabled ? 'On' : 'Off') + '</span></div></div>').join('') : '<div class="empty-state"><p>No targets configured. Add at least one target before deployment.</p><button class="btn" id="edit-targets">Configure targets</button></div>') +
     '<div class="section-divider"></div><div class="flex between wrap"><label class="checkbox-row"><input id="dry-run" type="checkbox" ' + (profile.options?.dryRun ? 'checked' : '') + '> Dry run · show exact upload and delete plan</label><span class="muted">Strategy: ' + esc((profile.options?.strategy || 'staging').toUpperCase()) + '</span></div>' +
-    '<div class="flex between mt-16"><span class="muted">Concurrency: ' + esc(profile.options?.concurrency || 1) + ' · Retries: ' + esc(profile.options?.retries ?? 2) + '</span><button class="btn primary" id="publish-main" ' + (!enabled.length ? 'disabled' : '') + '>↗ Publish project</button></div></div>' +
+    '<div class="flex between mt-16"><span class="muted">Concurrency: ' + esc(profile.options?.concurrency || 1) + ' · Retries: ' + esc(profile.options?.retries ?? 2) + '</span><button class="btn primary" id="publish-main" ' + (!enabled.length ? 'disabled' : '') + ">' + iconSvg('rocket') + ' Publish project</button></div></div>' +
     '<div class="span-4"><div class="stat-card"><div class="stat-label">ENABLED TARGETS</div><div class="stat-value">' + enabled.length + '</div><div class="stat-foot">Each target is backed up before deployment.</div></div><div class="stat-card mt-12"><div class="stat-label">BACKUP POLICY</div><div class="stat-value">' + (profile.options?.backup ? 'On' : 'Off') + '</div><div class="stat-foot">' + (profile.options?.backup ? 'Retention: last ' + esc(profile.options?.retention || 10) + ' snapshots per target.' : 'No automatic safety snapshot.') + '</div></div><div class="stat-card mt-12"><div class="stat-label">SERVER</div><div class="stat-value" style="font-size:15px;word-break:break-word">' + esc(profile.connection?.host || 'Not configured') + '</div><div class="stat-foot">' + esc(profile.connection?.username || 'No username') + ' · Port ' + esc(profile.connection?.port || '—') + '</div></div></div>' +
     '<div class="span-12 card"><div class="card-header"><div><h3>Publish activity</h3><div class="card-subtitle">Live pipeline progress and deployment output</div></div><button class="btn small danger" id="cancel-deploy" ' + (state.jobId ? '' : 'disabled') + '>Cancel deployment</button></div><div class="steps" id="deploy-steps">' + ['Validate','Connect','Pre-deploy','Scan','Backup','Upload','Post-deploy','History'].map((name) => '<div class="step" data-step="' + name.toLowerCase().replace(/[^a-z]/g, '') + '"><div class="step-name">' + name + '</div><div class="step-state">Waiting</div></div>').join('') + '</div><div class="flex between mt-12"><span class="muted" id="deploy-message">No deployment running.</span><span class="muted" id="deploy-percent">0%</span></div><div class="progress-track mt-12"><div class="progress-fill" id="deploy-progress"></div></div><div class="console mt-12" id="deploy-console"><div class="muted">Deployment logs will appear here.</div></div><div id="plan-output" class="mt-12"></div></div></div>';
   if (state.events.length) renderDeployEvents();
@@ -141,11 +141,11 @@ function renderDeploy(root) {
 function renderBackups(root) {
   const profile = activeProfile();
   if (!profile) {
-    root.innerHTML = '<div class="empty-state"><div class="empty-icon">◷</div><h3>Select a profile first</h3><p>Backups are grouped by profile and target. Choose a profile from Projects or Deploy.</p></div>';
+    root.innerHTML = '<div class="empty-state"><div class="empty-icon">' + iconSvg('archive', 23) + '</div><h3>Select a profile first</h3><p>Backups are grouped by profile and target. Choose a profile from Projects or Deploy.</p></div>';
     return;
   }
   if (!profile.folders?.backupFolder) {
-    root.innerHTML = '<div class="empty-state"><div class="empty-icon">◷</div><h3>Backup folder not configured</h3><p>Edit this profile and choose a local backup folder. Automatic backups are created before each deployment.</p><button class="btn" id="edit-active">Edit profile</button></div>';
+    root.innerHTML = '<div class="empty-state"><div class="empty-icon">' + iconSvg('archive', 23) + '</div><h3>Backup folder not configured</h3><p>Edit this profile and choose a local backup folder. Automatic backups are created before each deployment.</p><button class="btn" id="edit-active">Edit profile</button></div>';
     return;
   }
   root.innerHTML = '<div class="card"><div class="card-header"><div><h3>Snapshots for ' + esc(profile.name) + '</h3><div class="card-subtitle path-text">' + esc(profile.folders.backupFolder) + '</div></div><span class="tag">' + state.backups.length + ' backups</span></div><div class="table-wrap"><table><thead><tr><th>Created</th><th>Target</th><th>Files</th><th>Verification</th><th>Actions</th></tr></thead><tbody>' +
@@ -223,6 +223,7 @@ function profileForm(profile) {
     else if (event.target.value === 'ftps-implicit' && [21, 22].includes(Number(port.value))) port.value = '990';
     else if (event.target.value === 'ftp' && [22, 990].includes(Number(port.value))) port.value = '21';
   });
+  updateFtpRootOption();
   $('#pick-project').addEventListener('click', async () => {
     const picked = await api.files.pickFolder('Select project folder');
     if (picked) $('#project-folder').value = picked;
@@ -613,8 +614,8 @@ function attachHandlers() {
     }
   });
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { closeProfileMenus(); return; }
     if (!(event.ctrlKey || event.metaKey)) return;
-    if (event.key === 'Escape') closeProfileMenus();
     if (event.key === 'Enter') { event.preventDefault(); if (state.page === 'deploy') startDeploy(); }
     if (event.key.toLowerCase() === 'n') { event.preventDefault(); profileForm(null); }
     if (event.key === ',') { event.preventDefault(); state.page = 'settings'; render(); }
@@ -658,6 +659,7 @@ async function boot() {
   try {
     const version = await api.app.getVersion();
     $('#app-version').textContent = version;
+    if ($('#app-version-footer')) $('#app-version-footer').textContent = version;
     await loadData();
   } catch (error) { toast(error.message, 'error'); }
   render();
