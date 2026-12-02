@@ -1,7 +1,7 @@
 import test from 'node:test';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { normalizeRemotePath, assertSafeRemotePath, assertRemoteWithin, assertRemoteSibling, remoteJoin } from '../src/main/services/path-utils.js';
+import { normalizeRemotePath, assertSafeRemotePath, assertSafeDeploymentTarget, assertRemoteWithin, assertRemoteSibling, remoteJoin } from '../src/main/services/path-utils.js';
 import { evaluateUploadPath, evaluateBackupPath } from '../src/main/services/rules.js';
 import { selectExpiredBackups } from '../src/main/services/retention.js';
 import { createDeploymentPlan } from '../src/main/services/planner.js';
@@ -17,6 +17,23 @@ test('rejects empty, root, home-root and traversal deployment paths', () => {
   for (const value of ['', '/', '~', '~/www', '/home/alice', '/Users/alice', '/root', '/var/../etc']) {
     assert.throws(() => assertSafeRemotePath(value));
   }
+});
+
+
+test('FTP account root is allowed only with explicit opt-in and safe strategy', () => {
+  assert.throws(() => assertSafeRemotePath('/'));
+  assert.equal(assertSafeRemotePath('/', { allowAccountRoot: true }), '/');
+  assert.equal(assertSafeDeploymentTarget('/', { allowAccountRoot: true, strategy: 'direct' }), '/');
+  assert.equal(assertSafeDeploymentTarget('/', { allowAccountRoot: true, strategy: 'diff' }), '/');
+  assert.throws(() => assertSafeDeploymentTarget('/', { allowAccountRoot: true, strategy: 'staging' }), /cannot use Staging swap/i);
+  assert.throws(() => assertSafeDeploymentTarget('/', { strategy: 'direct' }));
+});
+
+test('FTP account-root scope permits child files but never the root itself', () => {
+  assert.equal(assertRemoteWithin('/', '/index.php', { allowAccountRoot: true }), '/index.php');
+  assert.equal(remoteJoin('/', 'assets/app.css', { allowAccountRoot: true }), '/assets/app.css');
+  assert.throws(() => assertRemoteWithin('/', '/', { allowAccountRoot: true }), /root itself/i);
+  assert.throws(() => assertRemoteWithin('/', '/home/account', { allowAccountRoot: true }), /outside/i);
 });
 
 test('remote scope prevents prefix confusion and escape', () => {
